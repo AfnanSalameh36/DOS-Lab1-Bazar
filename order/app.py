@@ -15,7 +15,7 @@ PEER_URL = os.environ.get("PEER_URL", "").rstrip("/")
 # Name shown in the logs
 REPLICA_ID = os.environ.get("REPLICA_ID", "order")
 
-# Create the purchases table if needed
+# creat the purchases table
 init_db()
 
 
@@ -121,8 +121,7 @@ def replicate():
           f"{data['book_title']}", flush=True)
     return jsonify({"status": "replicated"}), 200
 
-
 if __name__ == "__main__":
-    host = os.environ.get("HOST", "127.0.0.1")
+    host = os.environ.get("HOST", "0.0.0.0")
     port = int(os.environ.get("PORT", "5002"))
-    app.run(host=host, port=port, debug=True)
+    app.run(host=host, port=port, debug=False)

@@ -3,10 +3,11 @@ import sqlite3
 from contextlib import closing
 from pathlib import Path
 
-# Each replica must use its own database file (set ORDER_DB_PATH per replica)
 DATABASE_PATH = Path(
-    os.environ.get("ORDER_DB_PATH",
-                   Path(__file__).resolve().parent / "orders.db")
+    os.environ.get(
+        "ORDER_DB_PATH",
+        str(Path(__file__).resolve().parent / "orders.db")
+    )
 )
 
 
