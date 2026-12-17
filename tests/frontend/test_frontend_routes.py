@@ -43,7 +43,7 @@ def test_search_forwards_to_catalog(frontend_app, monkeypatch):
     assert resp.get_json() == books
     # the space in the topic must stay URL-encoded
     assert calls == [
-        ("GET", f"{frontend_app.CATALOG_URL}/search/distributed%20systems")
+        ("GET", f"{frontend_app.CATALOG_URLS[0]}/search/distributed%20systems")
     ]
 
 
@@ -55,7 +55,7 @@ def test_info_forwards_to_catalog(frontend_app, monkeypatch):
 
     assert resp.status_code == 200
     assert resp.get_json() == book
-    assert calls == [("GET", f"{frontend_app.CATALOG_URL}/info/2")]
+    assert calls == [("GET", f"{frontend_app.CATALOG_URLS[0]}/info/2")]
 
 
 def test_purchase_forwards_to_order(frontend_app, monkeypatch):
@@ -66,7 +66,7 @@ def test_purchase_forwards_to_order(frontend_app, monkeypatch):
 
     assert resp.status_code == 200
     assert resp.get_json() == reply
-    assert calls == [("POST", f"{frontend_app.ORDER_URL}/purchase/2")]
+    assert calls == [("POST", f"{frontend_app.ORDER_URLS[0]}/purchase/2")]
 
 
 def test_backend_error_status_is_passed_through(frontend_app, monkeypatch):

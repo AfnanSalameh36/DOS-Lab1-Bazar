@@ -1,7 +1,7 @@
 import os
 import sqlite3
-from pathlib import Path
 from contextlib import closing
+from pathlib import Path
 
 DATABASE_PATH = Path(
     os.environ.get(
@@ -22,23 +22,41 @@ def init_db():
         connection.execute("""
             CREATE TABLE IF NOT EXISTS purchases (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
+                purchase_id TEXT NOT NULL UNIQUE,
                 item_id INTEGER NOT NULL,
                 book_title TEXT NOT NULL,
-                purchased_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+                purchased_at TEXT NOT NULL
             )
         """)
         connection.commit()
 
 
-def save_purchase(item_id, book_title):
-    """Save a successful purchase in the database."""
+def save_purchase(item_id, book_title, purchase_id, purchased_at):
+    """Save a purchase. Saving the same purchase_id twice does nothing,
+    so replication messages can safely be repeated."""
     with closing(get_connection()) as connection:
-        cursor = connection.execute(
+        connection.execute(
             """
-            INSERT INTO purchases (item_id, book_title)
-            VALUES (?, ?)
+            INSERT OR IGNORE INTO purchases
+            (purchase_id, item_id, book_title, purchased_at)
+            VALUES (?, ?, ?, ?)
             """,
-            (item_id, book_title)
+            (purchase_id, item_id, book_title, purchased_at)
         )
         connection.commit()
-        return cursor.lastrowid
+
+
+def get_purchases():
+    """Return all purchases (used to check that replicas are in sync)."""
+    with closing(get_connection()) as connection:
+        rows = connection.execute(
+            """
+            SELECT purchase_id, item_id, book_title, purchased_at
+            FROM purchases ORDER BY purchased_at, purchase_id
+            """
+        ).fetchall()
+    return [
+        {"purchase_id": r[0], "item_id": r[1],
+         "book_title": r[2], "purchased_at": r[3]}
+        for r in rows
+    ]
