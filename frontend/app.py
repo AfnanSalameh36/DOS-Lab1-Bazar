@@ -4,7 +4,7 @@ from collections import OrderedDict
 from urllib.parse import quote
 
 import requests
-from flask import Flask, jsonify
+from flask import Flask, jsonify, request
 
 app = Flask(__name__)
 
@@ -48,6 +48,8 @@ class LRUCache:
         self._data = OrderedDict()
         self._versions = {}   # bumped on every invalidation of a key
         self._lock = threading.Lock()
+        self._condition = threading.Condition(self._lock)
+        self._updating = set()
         self.hits = 0
         self.misses = 0
 
@@ -74,10 +76,42 @@ class LRUCache:
             while len(self._data) > self.capacity:
                 self._data.popitem(last=False)
 
-    def invalidate(self, key):
-        with self._lock:
-            self._versions[key] = self._versions.get(key, 0) + 1
-            self._data.pop(key, None)
+    def invalidate(self, key, phase=None):
+           with self._condition:
+
+             if phase == "begin":
+                self._updating.add(key)
+
+             self._versions[key] = self._versions.get(key, 0) + 1
+             self._data.pop(key, None)
+
+             if phase == "end":
+                self._updating.discard(key)
+                self._condition.notify_all()
+
+    def lookup(self, key, enabled=True):
+        with self._condition:
+
+            # Wait until the book update is completed
+            ready = self._condition.wait_for(
+                lambda: key not in self._updating,
+                timeout=5
+            )
+
+            if not ready:
+                raise TimeoutError("Book update in progress")
+
+            version = self._versions.get(key, 0)
+
+            if enabled:
+                if key in self._data:
+                    self._data.move_to_end(key)
+                    self.hits += 1
+                    return self._data[key], version
+
+                self.misses += 1
+
+            return None, version
 
 
 cache = LRUCache(CACHE_SIZE)
@@ -128,18 +162,30 @@ def search(topic):
 
 @app.get("/info/<int:item_id>")
 def info(item_id):
-    if CACHE_ENABLED:
-        cached = cache.get(item_id)
-        if cached is not None:
-            print(f"info: {item_id} (cache HIT)", flush=True)
-            return reply(cached, 200, "HIT")
 
-    version = cache.version(item_id)
-    body, status = forward("GET", f"/info/{item_id}", catalog_lb)
+    try:
+        cached, version = cache.lookup(
+            item_id, CACHE_ENABLED
+        )
+
+    except TimeoutError:
+        return jsonify({
+            "error": "Book update in progress"
+        }), 503
+
+    if cached is not None:
+        print(f"info: {item_id} (cache HIT)", flush=True)
+        return reply(cached, 200, "HIT")
+
+    body, status = forward(
+        "GET", f"/info/{item_id}", catalog_lb
+    )
+
     print(f"info: {item_id} (cache MISS)", flush=True)
 
     if CACHE_ENABLED and status == 200:
         cache.put(item_id, body, version)
+
     return reply(body, status, "MISS")
 
 
@@ -153,10 +199,26 @@ def purchase(item_id):
 
 @app.post("/invalidate/<int:item_id>")
 def invalidate(item_id):
-    """Called by the catalog replicas BEFORE they write to their database."""
-    cache.invalidate(item_id)
-    print(f"invalidate: {item_id}", flush=True)
-    return jsonify({"status": "invalidated", "id": item_id}), 200
+
+    data = request.get_json(silent=True)
+
+    if data is not None and not isinstance(data, dict):
+        return jsonify({"error": "Invalid JSON"}), 400
+
+    phase = data.get("phase") if data else None
+
+    if phase not in (None, "begin", "end"):
+        return jsonify({"error": "Invalid phase"}), 400
+
+    cache.invalidate(item_id, phase)
+
+    print(f"invalidate: {item_id}, phase: {phase}",
+          flush=True)
+
+    return jsonify({
+        "status": "invalidated",
+        "id": item_id
+    }), 200
 
 
 @app.get("/cache/stats")

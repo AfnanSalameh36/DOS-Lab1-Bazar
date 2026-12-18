@@ -1,0 +1,6 @@
+NAME                                 IMAGE                              COMMAND           SERVICE             CREATED              STATUS              PORTS
+dos-lab1-bazar-catalog-primary-1     dos-lab1-bazar-catalog-primary     "python app.py"   catalog-primary     19 minutes ago       Up 19 minutes       0.0.0.0:5001->5001/tcp, [::]:5001->5001/tcp
+dos-lab1-bazar-catalog-secondary-1   dos-lab1-bazar-catalog-secondary   "python app.py"   catalog-secondary   19 minutes ago       Up 19 minutes       0.0.0.0:5003->5001/tcp, [::]:5003->5001/tcp
+dos-lab1-bazar-frontend-1            dos-lab1-bazar-frontend            "python app.py"   frontend            About a minute ago   Up About a minute   0.0.0.0:5000->5000/tcp, [::]:5000->5000/tcp
+dos-lab1-bazar-order-primary-1       dos-lab1-bazar-order-primary       "python app.py"   order-primary       19 minutes ago       Up 19 minutes       0.0.0.0:5002->5002/tcp, [::]:5002->5002/tcp
+dos-lab1-bazar-order-secondary-1     dos-lab1-bazar-order-secondary     "python app.py"   order-secondary     19 minutes ago       Up 19 minutes       0.0.0.0:5004->5002/tcp, [::]:5004->5002/tcp

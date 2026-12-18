@@ -1,0 +1,200 @@
+BAZAR.COM — DISTRIBUTED OPERATING SYSTEMS, LAB 2
+Fall 2026 | Selected actual execution output, 18 December 2026
+The excerpts below are from local PowerShell tests and Docker Compose
+integration tests. Nonessential HTTP headers and startup lines are omitted.
+
+1. Seven-book catalogue (new books 5–7)
+Command:
+python -c "from catalog.database import init_db, get_book; init_db(); print(get_book(5)); print(get_book(6)); print(get_book(7))"
+Output:
+{'title': 'How to finish Project 3 on time', 'quantity': 10, 'price': 35.0}
+{'title': 'Why theory classes are so hard.', 'quantity': 8, 'price': 45.0}
+{'title': 'Spring in the Pioneer Valley', 'quantity': 12, 'price': 30.0}
+
+2. Native Catalog replicas and concurrent updates
+Initial book 5: price 35.0, quantity 10.
+Two threads simultaneously sent POST /update/5 with {"quantity_delta": 5}
+to the primary.
+Request 1: (200, {'id': 5, 'price': 35.0, 'quantity': 15, 'title': 'How to finish Project 3 on time'})
+Request 2: (200, {'id': 5, 'price': 35.0, 'quantity': 20, 'title': 'How to finish Project 3 on time'})
+curl.exe http://127.0.0.1:5001/info/5
+{"price":35.0,"quantity":20,"title":"How to finish Project 3 on time"}
+curl.exe http://127.0.0.1:5003/info/5
+{"price":35.0,"quantity":20,"title":"How to finish Project 3 on time"}
+
+3. Native cache consistency and price replication
+curl.exe -i http://127.0.0.1:5000/info/5
+HTTP/1.1 200 OK
+X-Cache: MISS
+{"price":35.0,"quantity":20,"title":"How to finish Project 3 on time"}
+curl.exe -i http://127.0.0.1:5000/info/5
+HTTP/1.1 200 OK
+X-Cache: HIT
+{"price":35.0,"quantity":20,"title":"How to finish Project 3 on time"}
+Invoke-RestMethod -Uri "http://127.0.0.1:5001/update/5" -Method Post -ContentType "application/json" -Body '{"price":40}'
+id price quantity title
+-- ----- -------- -----
+ 5 40.00       20 How to finish Project 3 on time
+
+curl.exe http://127.0.0.1:5001/info/5
+{"price":40.0,"quantity":20,"title":"How to finish Project 3 on time"}
+curl.exe http://127.0.0.1:5003/info/5
+{"price":40.0,"quantity":20,"title":"How to finish Project 3 on time"}
+curl.exe -i http://127.0.0.1:5000/info/5
+HTTP/1.1 200 OK
+X-Cache: MISS
+{"price":40.0,"quantity":20,"title":"How to finish Project 3 on time"}
+
+Primary log:
+Cache invalidated for book 5, phase=begin
+Book 5 replicated successfully
+Cache invalidated for book 5, phase=end
+
+4. Read waiting during a simulated update
+The test sent phase=begin, started a concurrent GET /info/5 and checked
+whether it remained pending before sending phase=end. No database write
+was made by this test.
+Read is waiting: True
+Status: 200
+Cache: MISS
+Book: {'price': 40.0, 'quantity': 20, 'title': 'How to finish Project 3 on time'}
+
+5. Docker build and deployment
+[+] up 14/14
+ ✔ Image dos-lab1-bazar-catalog-primary         Built                                                                                                     76.5s
+ ✔ Image dos-lab1-bazar-catalog-secondary       Built                                                                                                     76.6s
+ ✔ Image dos-lab1-bazar-order-primary           Built                                                                                                     76.7s
+ ✔ Image dos-lab1-bazar-order-secondary         Built                                                                                                     76.5s
+ ✔ Image dos-lab1-bazar-frontend                Built                                                                                                     76.6s
+ ✔ Volume dos-lab1-bazar_catalog_primary_data   Created                                                                                                    0.1s
+ ✔ Volume dos-lab1-bazar_catalog_secondary_data Created                                                                                                    0.1s
+ ✔ Volume dos-lab1-bazar_order_primary_data     Created                                                                                                    0.0s
+ ✔ Volume dos-lab1-bazar_order_secondary_data   Created                                                                                                    0.1s
+ ✔ Container dos-lab1-bazar-order-primary-1     Started                                                                                                    2.7s
+ ✔ Container dos-lab1-bazar-catalog-secondary-1 Started                                                                                                    1.9s
+ ✔ Container dos-lab1-bazar-catalog-primary-1   Started                                                                                                    1.6s
+ ✔ Container dos-lab1-bazar-order-secondary-1   Started                                                                                                    2.3s
+ ✔ Container dos-lab1-bazar-frontend-1          Started                                                                                                    2.4s
+
+docker compose ps
+NAME                                 IMAGE                              COMMAND           SERVICE             CREATED              STATUS              PORTS
+dos-lab1-bazar-catalog-primary-1     dos-lab1-bazar-catalog-primary     "python app.py"   catalog-primary     About a minute ago   Up About a minute   0.0.0.0:5001->5001/tcp, [::]:5001->5001/tcp
+dos-lab1-bazar-catalog-secondary-1   dos-lab1-bazar-catalog-secondary   "python app.py"   catalog-secondary   About a minute ago   Up About a minute   0.0.0.0:5003->5001/tcp, [::]:5003->5001/tcp
+dos-lab1-bazar-frontend-1            dos-lab1-bazar-frontend            "python app.py"   frontend            About a minute ago   Up About a minute   0.0.0.0:5000->5000/tcp, [::]:5000->5000/tcp
+dos-lab1-bazar-order-primary-1       dos-lab1-bazar-order-primary       "python app.py"   order-primary       About a minute ago   Up About a minute   0.0.0.0:5002->5002/tcp, [::]:5002->5002/tcp
+dos-lab1-bazar-order-secondary-1     dos-lab1-bazar-order-secondary     "python app.py"   order-secondary     About a minute ago   Up About a minute   0.0.0.0:5004->5002/tcp, [::]:5004->5002/tcp
+
+curl.exe http://127.0.0.1:5000/health
+{"service":"frontend","status":"ok"}
+
+6. Docker purchase, load balancing and cache consistency
+Before the first purchase, both Catalog replicas returned price 35.0 and
+quantity 10. After the first successful purchase, both returned quantity 9:
+curl.exe http://127.0.0.1:5001/info/5
+{"price":35.0,"quantity":9,"title":"How to finish Project 3 on time"}
+curl.exe http://127.0.0.1:5003/info/5
+{"price":35.0,"quantity":9,"title":"How to finish Project 3 on time"}
+
+curl.exe -i http://127.0.0.1:5000/info/5
+HTTP/1.1 200 OK
+X-Cache: MISS
+{"price":35.0,"quantity":9,"title":"How to finish Project 3 on time"}
+
+curl.exe -i http://127.0.0.1:5000/info/5
+HTTP/1.1 200 OK
+X-Cache: HIT
+{"price":35.0,"quantity":9,"title":"How to finish Project 3 on time"}
+
+curl.exe -i -X POST http://127.0.0.1:5000/purchase/5
+HTTP/1.1 200 OK
+{"message":"bought book How to finish Project 3 on time","status":"success"}
+
+curl.exe -i http://127.0.0.1:5000/info/5
+HTTP/1.1 200 OK
+X-Cache: MISS
+{"price":35.0,"quantity":8,"title":"How to finish Project 3 on time"}
+
+Docker logs (selected lines in console order):
+frontend-1           | invalidate: 5, phase: begin
+frontend-1           | invalidate: 5, phase: end
+frontend-1           | 172.18.0.1 - - [18/Dec/2026 14:03:48] "POST /purchase/5 HTTP/1.1" 200 -
+order-primary-1      | [order-primary] replicated purchase to peer
+order-primary-1      | [order-primary] bought book How to finish Project 3 on time
+order-primary-1      | 172.18.0.6 - - [18/Dec/2026 14:03:48] "POST /purchase/5 HTTP/1.1" 200 -
+order-primary-1      | [order-primary] received replicated purchase: How to finish Project 3 on time
+order-secondary-1    | [order-secondary] received replicated purchase: How to finish Project 3 on time
+frontend-1           | info: 5 (cache MISS)
+catalog-secondary-1  | Replicated book 5: quantity=9, price=35.0
+catalog-secondary-1  | Replicated book 5: quantity=8, price=35.0
+frontend-1           | info: 5 (cache HIT)
+catalog-primary-1    | Cache invalidated for book 5, phase=begin
+catalog-primary-1    | Book 5 replicated successfully
+frontend-1           | invalidate: 5, phase: begin
+catalog-primary-1    | Cache invalidated for book 5, phase=end
+order-secondary-1    | [order-secondary] replicated purchase to peer
+frontend-1           | invalidate: 5, phase: end
+frontend-1           | 172.18.0.1 - - [18/Dec/2026 14:05:46] "POST /purchase/5 HTTP/1.1" 200 -
+frontend-1           | info: 5 (cache MISS)
+catalog-primary-1    | Cache invalidated for book 5, phase=begin
+catalog-primary-1    | Book 5 replicated successfully
+catalog-primary-1    | Cache invalidated for book 5, phase=end
+order-secondary-1    | [order-secondary] bought book How to finish Project 3 on time
+order-secondary-1    | 172.18.0.6 - - [18/Dec/2026 14:05:46] "POST /purchase/5 HTTP/1.1" 200 -
+
+7. Automated tests
+python -m pytest tests -q
+.................................. [100%]
+34 passed in 1.99s
+
+8. Performance measurements
+python scripts/benchmark.py run --label with_cache --requests 100 --purchases 10 --rounds 3
+Running benchmark 'with_cache' ...
+  1/4 info x100
+  2/4 purchase x10
+  3/4 consistency x3
+  4/4 invalidate x30
+  info mean            : 14.492 ms
+  info cache HIT mean  : 14.376 ms
+  info cache MISS mean : 17.288 ms
+  purchase mean        : 72.124 ms (0 failed)
+  stale reads          : 0 / 3
+
+python scripts/benchmark.py run --label no_cache --requests 100 --purchases 10 --rounds 3
+Running benchmark 'no_cache' ...
+  1/4 info x100
+  2/4 purchase x10
+  3/4 consistency x3
+  4/4 invalidate x30
+  info mean            : 16.823 ms
+  info cache MISS mean : 16.823 ms
+  purchase mean        : 62.764 ms (0 failed)
+  stale reads          : 0 / 3
+
+python scripts/benchmark.py report
+Saved docs/benchmark_results.md
+Saved docs/benchmark_response_time.png
+Saved docs/benchmark_consistency.png
+
+Full measurement tables, individual consistency-operation statistics,
+and graphs are in the accompanying docs benchmark files.
+Welcome to Bazar.com
+
+========== SEARCH RESULTS ==========
+ID: 1 | Title: How to get a good grade in DOS in 40 minutes a day
+ID: 2 | Title: RPCs for Noobs
+
+========== BOOK INFORMATION ==========
+Title: RPCs for Noobs
+Price: 50.0
+Quantity: 5
+
+========== PURCHASE RESULT ==========
+Status Code: 200
+Response: {'message': 'bought book RPCs for Noobs', 'status': 'success'}
+
+========== BOOK INFORMATION ==========
+Title: RPCs for Noobs
+Price: 50.0
+Quantity: 4
+Order replicas identical: True
+Total purchases: 23

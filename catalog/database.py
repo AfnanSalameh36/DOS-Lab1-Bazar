@@ -1,8 +1,9 @@
-
 import os
 import sqlite3
 from pathlib import Path
 
+
+# Database path configuration
 DB_PATH = Path(
     os.environ.get(
         "CATALOG_DB_PATH",
@@ -11,12 +12,14 @@ DB_PATH = Path(
 )
 
 
+# Connect to the local database
 def get_connection():
     conn = sqlite3.connect(DB_PATH, timeout=10)
     conn.row_factory = sqlite3.Row
     return conn
 
 
+# Initialize the database and insert the books
 def init_db():
     with get_connection() as conn:
         conn.execute("""
@@ -30,6 +33,7 @@ def init_db():
         """)
 
         books = [
+            # Lab 1 books
             (1, "How to get a good grade in DOS in 40 minutes a day",
              "distributed systems", 40, 10),
 
@@ -40,7 +44,17 @@ def init_db():
              "undergraduate school", 30, 8),
 
             (4, "Cooking for the Impatient Undergrad",
-             "undergraduate school", 25, 12)
+             "undergraduate school", 25, 12),
+
+            # Lab 2 - New books
+            (5, "How to finish Project 3 on time",
+             "undergraduate school", 35, 10),
+
+            (6, "Why theory classes are so hard.",
+             "undergraduate school", 45, 8),
+
+            (7, "Spring in the Pioneer Valley",
+             "undergraduate school", 30, 12)
         ]
 
         conn.executemany("""
@@ -50,6 +64,7 @@ def init_db():
         """, books)
 
 
+# Search for books by topic
 def search_books(topic):
     with get_connection() as conn:
         rows = conn.execute("""
@@ -61,6 +76,7 @@ def search_books(topic):
         return [dict(row) for row in rows]
 
 
+# Get information about a specific book
 def get_book(item_id):
     with get_connection() as conn:
         row = conn.execute("""
@@ -72,6 +88,7 @@ def get_book(item_id):
         return dict(row) if row else None
 
 
+# Update the book quantity or price on the primary
 def update_book(item_id, quantity_delta=None, price=None):
     with get_connection() as conn:
 
@@ -108,3 +125,15 @@ def update_book(item_id, quantity_delta=None, price=None):
         """, (item_id,)).fetchone()
 
         return "success", dict(row)
+
+
+# Lab 2 - Apply replicated data to the secondary database
+def apply_replica_update(item_id, quantity, price):
+    with get_connection() as conn:
+        cursor = conn.execute("""
+            UPDATE books
+            SET quantity = ?, price = ?
+            WHERE id = ?
+        """, (quantity, price, item_id))
+
+        return cursor.rowcount > 0

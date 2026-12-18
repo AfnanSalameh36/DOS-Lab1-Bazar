@@ -1,0 +1,84 @@
+{
+  "label": "no_cache",
+  "date": "2026-12-18T16:16:39",
+  "cache_enabled": false,
+  "info": {
+    "all": {
+      "count": 100,
+      "mean": 16.823,
+      "median": 12.304,
+      "p95": 34.356,
+      "min": 6.187,
+      "max": 45.661,
+      "stdev": 9.947
+    },
+    "hit": null,
+    "miss": {
+      "count": 100,
+      "mean": 16.823,
+      "median": 12.304,
+      "p95": 34.356,
+      "min": 6.187,
+      "max": 45.661,
+      "stdev": 9.947
+    }
+  },
+  "purchase": {
+    "latency": {
+      "count": 10,
+      "mean": 62.764,
+      "median": 65.71,
+      "p95": 74.16,
+      "min": 49.247,
+      "max": 74.16,
+      "stdev": 8.832
+    },
+    "failed": 0
+  },
+  "consistency": {
+    "rounds": 3,
+    "stale_reads": 0,
+    "catalog_update": {
+      "count": 3,
+      "mean": 59.129,
+      "median": 66.097,
+      "p95": 70.208,
+      "min": 41.082,
+      "max": 70.208,
+      "stdev": 15.764
+    },
+    "first_read_after_update": {
+      "count": 3,
+      "mean": 24.757,
+      "median": 27.595,
+      "p95": 32.751,
+      "min": 13.926,
+      "max": 32.751,
+      "stdev": 9.728
+    },
+    "second_read_after_update": {
+      "count": 3,
+      "mean": 33.408,
+      "median": 32.825,
+      "p95": 37.047,
+      "min": 30.352,
+      "max": 37.047,
+      "stdev": 3.386
+    }
+  },
+  "invalidate_call": {
+    "count": 30,
+    "mean": 20.846,
+    "median": 20.404,
+    "p95": 36.929,
+    "min": 8.123,
+    "max": 40.405,
+    "stdev": 9.661
+  },
+  "cache_stats": {
+    "enabled": false,
+    "hits": 0,
+    "misses": 0,
+    "size": 0
+  }
+}
